@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2日間就活ダッシュボード</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0f172a;color:#e2e8f0;font-family:'Segoe UI',sans-serif;min-height:100vh;padding:12px}
+h1{font-size:1.3rem;color:#a78bfa;text-align:center;margin-bottom:4px}
+.subtitle{text-align:center;font-size:.75rem;color:#64748b;margin-bottom:12px}
+.toolbar{display:flex;gap:8px;justify-content:center;margin-bottom:12px;flex-wrap:wrap}
+.btn{padding:8px 16px;border:none;border-radius:8px;cursor:pointer;font-weight:600;font-size:.85rem;transition:all .2s}
+.btn-primary{background:#a78bfa;color:#0f172a}.btn-primary:hover{background:#c4b5fd}
+.stats-bar{display:flex;gap:8px;justify-content:center;margin-bottom:12px;flex-wrap:wrap}
+.stat-chip{background:#1e293b;padding:6px 14px;border-radius:20px;font-size:.8rem;border:1px solid #334155}
+.stat-chip .n{font-weight:bold;color:#a78bfa}
+.kanban{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;min-height:60vh}
+@media(max-width:700px){.kanban{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:400px){.kanban{grid-template-columns:1fr}}
+.column{background:#1e293b;border-radius:12px;padding:10px;border-top:3px solid #334155;min-height:200px}
+.column h2{font-size:.85rem;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.column h2 .count{background:#334155;padding:2px 8px;border-radius:10px;font-size:.7rem}
+.col-applied{border-top-color:#38bdf8}.col-applied h2{color:#38bdf8}
+.col-interview{border-top-color:#fbbf24}.col-interview h2{color:#fbbf24}
+.col-offer{border-top-color:#22c55e}.col-offer h2{color:#22c55e}
+.col-rejected{border-top-color:#ef4444}.col-rejected h2{color:#ef4444}
+.card{background:#0f172a;border-radius:8px;padding:10px;margin-bottom:8px;border:1px solid #334155;cursor:pointer;transition:all .2s}
+.card:hover{border-color:#a78bfa;transform:translateY(-1px)}
+.card .company{font-weight:bold;font-size:.9rem}
+.card .position{font-size:.8rem;color:#94a3b8}
+.card .date{font-size:.7rem;color:#64748b;margin-top:4px}
+.card .notes{font-size:.7rem;color:#94a3b8;margin-top:3px;font-style:italic}
+.card .actions{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.card .actions button{padding:2px 8px;font-size:.65rem;border:1px solid #334155;background:transparent;color:#94a3b8;border-radius:4px;cursor:pointer}
+.card .actions button:hover{border-color:#a78bfa;color:#e2e8f0}
+.card .actions .del{color:#ef4444;border-color:#ef444440}
+/* Modal */
+.modal-bg{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:100}
+.modal-bg.show{display:flex}
+.modal{background:#1e293b;border-radius:12px;padding:20px;width:90%;max-width:400px;border:1px solid #334155}
+.modal h2{font-size:1rem;color:#a78bfa;margin-bottom:12px}
+.modal .form-group{margin-bottom:10px}
+.modal label{display:block;font-size:.75rem;color:#94a3b8;margin-bottom:3px}
+.modal input,.modal select,.modal textarea{width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:.85rem}
+.modal textarea{height:60px;resize:vertical}
+.modal .form-actions{display:flex;gap:8px;margin-top:12px}
+</style>
+</head>
+<body>
+<h1>2日間就活ダッシュボード</h1>
+<p class="subtitle">就職活動の応募状況を管理</p>
+<div class="toolbar">
+  <button class="btn btn-primary" onclick="openModal()">+ 新規応募</button>
+</div>
+<div class="stats-bar" id="statsBar"></div>
+<div class="kanban" id="kanban"></div>
+
+<div class="modal-bg" id="modalBg" onclick="event.target===this&&closeModal()">
+  <div class="modal">
+    <h2 id="modalTitle">新規応募</h2>
+    <div class="form-group"><label>会社名 *</label><input id="fCompany"></div>
+    <div class="form-group"><label>ポジション</label><input id="fPosition"></div>
+    <div class="form-group"><label>ステータス</label><select id="fStatus"><option value="applied">応募済</option><option value="interview">面接中</option><option value="offer">内定</option><option value="rejected">不合格</option></select></div>
+    <div class="form-group"><label>日付</label><input type="date" id="fDate"></div>
+    <div class="form-group"><label>メモ</label><textarea id="fNotes"></textarea></div>
+    <div class="form-actions">
+      <button class="btn btn-primary" onclick="saveJob()">保存</button>
+      <button class="btn" style="background:#475569;color:#fff" onclick="closeModal()">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STATUSES=[
+  {id:'applied',name:'応募済',cls:'col-applied'},
+  {id:'interview',name:'面接中',cls:'col-interview'},
+  {id:'offer',name:'内定',cls:'col-offer'},
+  {id:'rejected',name:'不合格',cls:'col-rejected'}
+];
+let jobs=JSON.parse(localStorage.getItem('job_apps')||'[]');
+let editId=null;
+
+function save(){localStorage.setItem('job_apps',JSON.stringify(jobs))}
+
+function openModal(id){
+  editId=id||null;
+  document.getElementById('modalTitle').textContent=id?'応募を編集':'新規応募';
+  if(id){const j=jobs.find(x=>x.id===id);
+    document.getElementById('fCompany').value=j.company;document.getElementById('fPosition').value=j.position;
+    document.getElementById('fStatus').value=j.status;document.getElementById('fDate').value=j.date;
+    document.getElementById('fNotes').value=j.notes;
+  }else{
+    ['fCompany','fPosition','fNotes'].forEach(x=>document.getElementById(x).value='');
+    document.getElementById('fStatus').value='applied';
+    document.getElementById('fDate').value=new Date().toISOString().slice(0,10);
+  }
+  document.getElementById('modalBg').classList.add('show');
+}
+
+function closeModal(){document.getElementById('modalBg').classList.remove('show');editId=null}
+
+function saveJob(){
+  const company=document.getElementById('fCompany').value.trim();
+  if(!company){alert('会社名を入力してください');return}
+  const data={company,position:document.getElementById('fPosition').value.trim(),
+    status:document.getElementById('fStatus').value,date:document.getElementById('fDate').value,
+    notes:document.getElementById('fNotes').value.trim()};
+  if(editId){Object.assign(jobs.find(x=>x.id===editId),data)}
+  else{data.id=Date.now().toString(36)+Math.random().toString(36).slice(2,5);jobs.push(data)}
+  save();closeModal();render();
+}
+
+function deleteJob(id){if(confirm('この応募を削除しますか?')){jobs=jobs.filter(x=>x.id!==id);save();render()}}
+
+function moveJob(id,status){const j=jobs.find(x=>x.id===id);if(j){j.status=status;save();render()}}
+
+function render(){
+  // Stats
+  const statsHtml=STATUSES.map(s=>{
+    const n=jobs.filter(j=>j.status===s.id).length;
+    return `<div class="stat-chip">${s.name}: <span class="n">${n}</span></div>`;
+  }).join('');
+  document.getElementById('statsBar').innerHTML=`<div class="stat-chip">合計: <span class="n">${jobs.length}</span></div>`+statsHtml;
+
+  // Kanban
+  const kanban=document.getElementById('kanban');
+  kanban.innerHTML=STATUSES.map(s=>{
+    const items=jobs.filter(j=>j.status===s.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+    const moveOpts=STATUSES.filter(x=>x.id!==s.id).map(x=>`<button onclick="event.stopPropagation();moveJob('${'{ID}'}','${x.id}')">${x.name}</button>`).join('');
+    return `<div class="column ${s.cls}"><h2>${s.name}<span class="count">${items.length}</span></h2>
+      ${items.map(j=>`<div class="card" onclick="openModal('${j.id}')">
+        <div class="company">${esc(j.company)}</div>
+        <div class="position">${esc(j.position)}</div>
+        ${j.notes?`<div class="notes">${esc(j.notes.slice(0,50))}</div>`:''}
+        <div class="date">${j.date||''}</div>
+        <div class="actions">
+          ${STATUSES.filter(x=>x.id!==s.id).map(x=>`<button onclick="event.stopPropagation();moveJob('${j.id}','${x.id}')">${x.name}</button>`).join('')}
+          <button class="del" onclick="event.stopPropagation();deleteJob('${j.id}')">削除</button>
+        </div>
+      </div>`).join('')}
+    </div>`;
+  }).join('');
+}
+
+function esc(s){if(!s)return'';const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+render();
+</script>
+</body>
+</html>
